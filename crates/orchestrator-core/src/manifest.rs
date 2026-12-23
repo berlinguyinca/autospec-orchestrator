@@ -42,6 +42,9 @@ impl ExecutionManifest {
             validate_service_name(&service.name)?;
             validate_image(&service.image, "service image")?;
         }
+        if let Some(packet) = &self.task_packet {
+            packet.validate_version()?;
+        }
         Ok(())
     }
 }

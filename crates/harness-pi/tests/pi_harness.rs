@@ -29,6 +29,7 @@ const IMAGE: &str = "debian:bookworm-slim";
 
 fn packet() -> TaskPacket {
     TaskPacket {
+        api_version: None,
         goal: "Change only the requested behavior".to_owned(),
         acceptance_criteria: vec!["tests pass".to_owned()],
         non_goals: vec!["repo-wide prompt synthesis".to_owned()],

@@ -43,4 +43,7 @@ pub enum CoreError {
         from: crate::ExecutionState,
         to: crate::ExecutionState,
     },
+
+    #[error("unsupported task packet apiVersion: expected autospec.dev/task-packet/v1, got {0}")]
+    UnsupportedTaskPacketVersion(String),
 }

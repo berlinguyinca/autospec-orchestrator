@@ -34,7 +34,7 @@ pub use manifest::{
     RepositoryReference, RuntimeKind, RuntimeRequirement, ServiceRequirement, TaskReference,
 };
 pub use resource_record::{project, ResourceKind, ResourceOwner, ResourceRecord, ResourceState};
-pub use task_packet::TaskPacket;
+pub use task_packet::{TaskPacket, TASK_PACKET_API_VERSION};
 pub use telemetry::{execution_span, init_tracing};
 pub use worker::{
     WorkerAdvertisement, WorkerCapabilities, WorkerCapabilityProof, WorkerRegistration, WorkerState,

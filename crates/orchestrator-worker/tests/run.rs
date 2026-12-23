@@ -1593,6 +1593,7 @@ fn execution() -> Execution {
             services: Vec::new(),
             persistence: PersistenceMode::Ephemeral,
             task_packet: Some(TaskPacket {
+                api_version: None,
                 goal: "change".into(),
                 acceptance_criteria: vec!["pass".into()],
                 non_goals: Vec::new(),
