@@ -1094,6 +1094,99 @@ async fn every_creation_and_result_phase_failure_cleans_only_acquired_lower_laye
     }
 }
 
+/// Records the `execution_id` of every `execution` span that is entered.
+#[derive(Clone, Default)]
+struct EnteredExecutionSpans {
+    spans: Arc<Mutex<Vec<(u64, String)>>>,
+    entered: Arc<Mutex<Vec<String>>>,
+}
+
+struct ExecutionIdField(Option<String>);
+
+impl tracing::field::Visit for ExecutionIdField {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "execution_id" {
+            self.0 = Some(format!("{value:?}"));
+        }
+    }
+}
+
+impl tracing::Subscriber for EnteredExecutionSpans {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, attributes: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        let mut spans = self.spans.lock().unwrap();
+        let id = spans.len() as u64 + 1;
+        let mut field = ExecutionIdField(None);
+        if attributes.metadata().name() == "execution" {
+            attributes.record(&mut field);
+        }
+        spans.push((id, field.0.unwrap_or_default()));
+        tracing::span::Id::from_u64(id)
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+
+    fn event(&self, _: &tracing::Event<'_>) {}
+
+    fn enter(&self, span: &tracing::span::Id) {
+        let spans = self.spans.lock().unwrap();
+        let (_, execution_id) = &spans[span.into_u64() as usize - 1];
+        if !execution_id.is_empty() {
+            self.entered.lock().unwrap().push(execution_id.clone());
+        }
+    }
+
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+#[tokio::test]
+async fn spawned_and_adopted_executions_run_inside_their_execution_span() {
+    let subscriber = EnteredExecutionSpans::default();
+    let entered = Arc::clone(&subscriber.entered);
+    let _default = tracing::subscriber::set_default(subscriber);
+    for adopted in [false, true] {
+        entered.lock().unwrap().clear();
+        let lifecycle = Arc::new(FakeLifecycle {
+            order: Arc::new(Mutex::new(Vec::new())),
+            fail_at: None,
+            poll_empty: true,
+            cleanup_fail: false,
+            hang_poll: false,
+            empty_diff: false,
+        });
+        let store = Arc::new(FakeStore::default());
+        let execution = execution();
+        store.insert(&execution).await.unwrap();
+        let worker = Arc::new(worker(
+            lifecycle,
+            store,
+            Arc::new(FakeReservations::default()),
+        ));
+        let task = if adopted {
+            worker.spawn_adopted(execution.clone())
+        } else {
+            worker.spawn(execution.clone())
+        };
+        tokio::task::yield_now().await;
+        task.cancel();
+        let _ = task.join().await;
+        assert!(
+            entered
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|id| id == execution.id.as_str()),
+            "adopted={adopted}"
+        );
+        assert!(!entered.lock().unwrap().is_empty(), "adopted={adopted}");
+    }
+}
+
 #[tokio::test]
 async fn cancelling_one_execution_stops_only_its_task_and_persists_cancelled() {
     let order = Arc::new(Mutex::new(Vec::new()));

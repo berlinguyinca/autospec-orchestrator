@@ -163,7 +163,13 @@ pub fn init_tracing(service: &str) {
         .expect("global tracing subscriber is already initialized");
 }
 
-/// Creates a span with the shared execution correlation vocabulary.
+/// Creates a span with the shared execution correlation vocabulary
+/// (spec section 72, `docs/architecture/source-of-truth.md`).
+///
+/// `inferweave_request_id` and `model_id` belong to the inference plane and
+/// are unknown when an execution starts, so they are declared empty: they are
+/// absent from the output until a caller that learns them records them with
+/// [`tracing::Span::record`].
 pub fn execution_span(execution: &Execution) -> tracing::Span {
     let task = execution.manifest.task.as_ref();
     let project_id = task.map_or("", |task| task.project_id.as_str());
@@ -181,6 +187,8 @@ pub fn execution_span(execution: &Execution) -> tracing::Span {
         attempt_id,
         session_id,
         worker_id,
+        inferweave_request_id = tracing::field::Empty,
+        model_id = tracing::field::Empty,
     )
 }
 
@@ -307,6 +315,41 @@ mod tests {
         assert!(!rendered.contains("password"));
         assert!(!rendered.contains("also-secret"));
         assert!(!rendered.contains("qwen3.8-27b"));
+    }
+
+    #[test]
+    fn execution_span_carries_the_whole_correlation_vocabulary_once_recorded() {
+        let output = Buffer::default();
+        let subscriber = telemetry_subscriber("test-service", output.clone());
+        let mut execution = execution();
+        execution.attempt_id = Some(crate::AttemptId::from("attempt-01"));
+        execution.session_id = Some(crate::SessionId::from("node-417-impl-01"));
+        execution.worker_id = Some(crate::WorkerId::from("buildbox-02"));
+
+        with_default(subscriber, || {
+            let span = execution_span(&execution);
+            span.record("inferweave_request_id", "req-7");
+            span.record("model_id", "served-model");
+            span.in_scope(|| tracing::info!(action = "started"));
+        });
+
+        let bytes = output.0.lock().expect("buffer lock").clone();
+        let line: serde_json::Value =
+            serde_json::from_slice(&bytes).expect("one JSON log line was emitted");
+        // The nine ids of docs/architecture/source-of-truth.md, at top level.
+        for (key, value) in [
+            ("project_id", "inferweave"),
+            ("issue_id", "417"),
+            ("task_id", "reservation-cancellation"),
+            ("execution_id", "node-417-impl-01"),
+            ("attempt_id", "attempt-01"),
+            ("session_id", "node-417-impl-01"),
+            ("worker_id", "buildbox-02"),
+            ("inferweave_request_id", "req-7"),
+            ("model_id", "served-model"),
+        ] {
+            assert_eq!(line[key], value, "{key}");
+        }
     }
 
     #[test]
