@@ -1,0 +1,18 @@
+{
+  "apiVersion": "autospec.dev/task-packet/v1",
+  "goal": "Implement reservation cancellation.",
+  "acceptanceCriteria": [
+    "Cancelling a reservation releases its held capacity.",
+    "Cancelling twice is idempotent."
+  ],
+  "nonGoals": [
+    "Changing the reservation creation API."
+  ],
+  "relevantContext": [
+    "crates/reservations/src/lib.rs"
+  ],
+  "requiredTests": [
+    "Integration test against PostgreSQL."
+  ],
+  "roleSkill": "implement-issue"
+}

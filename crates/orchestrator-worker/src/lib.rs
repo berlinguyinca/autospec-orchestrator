@@ -19,7 +19,7 @@ use execution_storage::AllocationReceipt;
 use git_worktree::{DiffCapture, Worktree};
 use harness_traits::SessionRef;
 use orchestrator_core::{
-    Execution, ExecutionEvent, ExecutionId, ExecutionResult, TaskPacket, WorkerId,
+    execution_span, Execution, ExecutionEvent, ExecutionId, ExecutionResult, TaskPacket, WorkerId,
 };
 use orchestrator_persistence::{
     CleanupAuthority, CleanupAuthorityStore, CleanupDisposition, ExecutionStore,
@@ -32,6 +32,7 @@ use std::sync::{
 };
 use std::{collections::BTreeSet, sync::Mutex};
 use thiserror::Error;
+use tracing::Instrument;
 
 #[derive(Debug, Error)]
 pub enum LifecycleError {
@@ -476,7 +477,9 @@ impl Worker {
         let task_cancelled = Arc::clone(&cancelled);
         let (controls, receiver) = tokio::sync::mpsc::unbounded_channel();
         let join = tokio::spawn(async move {
+            let span = execution_span(&execution);
             run::run_with_cancel_and_controls(&self, &execution, task_cancelled.as_ref(), receiver)
+                .instrument(span)
                 .await
         });
         ExecutionTask {
@@ -494,12 +497,14 @@ impl Worker {
         let task_cancelled = Arc::clone(&cancelled);
         let (controls, receiver) = tokio::sync::mpsc::unbounded_channel();
         let join = tokio::spawn(async move {
+            let span = execution_span(&execution);
             run::run_adopted_with_cancel_and_controls(
                 &self,
                 &execution,
                 task_cancelled.as_ref(),
                 receiver,
             )
+            .instrument(span)
             .await
         });
         ExecutionTask {

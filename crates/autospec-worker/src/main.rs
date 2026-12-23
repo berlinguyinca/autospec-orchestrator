@@ -193,11 +193,7 @@ struct Cli {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .init();
+    orchestrator_core::init_tracing("autospec-worker");
     let cli = Cli::parse();
     validate_cli(&cli)?;
     if cli.relax_container_hardening {

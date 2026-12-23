@@ -3929,6 +3929,7 @@ fn queued_execution(
             services: Vec::new(),
             persistence: PersistenceMode::Resumable,
             task_packet: Some(TaskPacket {
+                api_version: None,
                 goal: "produce a real worker diff".into(),
                 acceptance_criteria: vec!["result.txt exists".into()],
                 non_goals: Vec::new(),

@@ -550,3 +550,21 @@ fn forbidden_scanner_ignores_comments_and_bounded_cleanup() {
     collect_files(&fixture, &mut files);
     assert!(scan_files(files).is_empty());
 }
+
+#[test]
+fn binaries_install_the_shared_telemetry_subscriber_instead_of_an_inline_one() {
+    for binary in ["autospec-orchestrator", "autospec-worker"] {
+        let path = repository_root().join(format!("crates/{binary}/src/main.rs"));
+        let source = fs::read_to_string(&path).expect("read binary entry point");
+        assert!(
+            !source.contains("tracing_subscriber::"),
+            "{} builds a tracing subscriber inline; use orchestrator_core::init_tracing",
+            path.display()
+        );
+        assert!(
+            source.contains(&format!("init_tracing(\"{binary}\")")),
+            "{} does not call init_tracing(\"{binary}\")",
+            path.display()
+        );
+    }
+}
